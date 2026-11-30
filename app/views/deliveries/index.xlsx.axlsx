@@ -12,7 +12,7 @@ wb.add_worksheet(name: "Entregas") do |sheet|
     
     delivery.delivery_items.reject(&:archived?).each do |delivery_item|
       sheet.add_row [
-        delivery.delivery_date.strftime("%d/%m/%Y"),
+        delivery.delivery_date,
         delivery.order.number,
         delivery_item.order_item.product,
         delivery_item.quantity,
@@ -25,4 +25,5 @@ wb.add_worksheet(name: "Entregas") do |sheet|
       ]
     end
   end
+  sheet.add_style "A2:A#{sheet.rows.size}", format_code: "dd/mm/yyyy" if sheet.rows.size > 1
 end

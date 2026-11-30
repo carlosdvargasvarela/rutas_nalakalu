@@ -50,7 +50,7 @@ wb.add_worksheet(name: "Entregas en plan") do |sheet|
       style = note.present? ? note_style : (row_count.even? ? row_even_style : row_odd_style)
 
       sheet.add_row [
-        I18n.l(delivery.delivery_date, format: :long),
+        delivery.delivery_date,
         plan ? "S#{plan.week}-#{plan.year}" : "Sin plan",
         truck_for(delivery),
         plan&.driver&.name || "Sin asignar",
@@ -73,6 +73,7 @@ wb.add_worksheet(name: "Entregas en plan") do |sheet|
     end
   end
 
+  sheet.add_style "A2:A#{sheet.rows.size}", format_code: "dd/mm/yyyy" if sheet.rows.size > 1
   sheet.column_widths 16, 10, 12, 18, 10, 12, 22, 12, 30, 10, 30, 18, 14, 16, 16, 18, 40
 
   sheet.auto_filter = "A1:Q#{row_count + 1}" if row_count.positive?

@@ -77,7 +77,7 @@ if is_ops_user
 
         row_style = is_rescheduled ? rescheduled_style : (row_index.even? ? row_even_style : row_odd_style)
         sheet.add_row [
-          delivery.delivery_date.strftime("%d/%m/%Y"),
+          delivery.delivery_date,
           delivery.delivery_time_preference.presence || "",
           delivery.order.number,
           product_text,
@@ -100,7 +100,7 @@ if is_ops_user
 
           row_style = row_index.even? ? row_even_style : row_odd_style
           sheet.add_row [
-            delivery.delivery_date.strftime("%d/%m/%Y"),
+            delivery.delivery_date,
             delivery.delivery_time_preference.presence || "",
             delivery.order.number,
             delivery_item.order_item.product,
@@ -117,6 +117,7 @@ if is_ops_user
       end
     end
 
+    sheet.add_style "A2:A#{sheet.rows.size}", format_code: "dd/mm/yyyy" if sheet.rows.size > 1
     sheet.column_widths 20, 14, 17, 32, 14, 17, 22, 28, 13, 15, 48
 
     if @assignments.any?
@@ -242,7 +243,7 @@ else
         all_notes << "Nueva entrega ID: #{next_del.id}" if next_del
 
         sheet.add_row [
-          delivery.delivery_date.strftime("%d/%m/%Y"),
+          delivery.delivery_date,
           delivery.order.number,
           product_text,
           "",
@@ -267,7 +268,7 @@ else
           all_notes << "LOGÍSTICA: #{delivery_item.notes}" if delivery_item.notes.present?
 
           sheet.add_row [
-            delivery.delivery_date.strftime("%d/%m/%Y"),
+            delivery.delivery_date,
             delivery.order.number,
             delivery_item.order_item.product,
             delivery_item.quantity,
@@ -287,6 +288,7 @@ else
       end
     end
 
+    sheet.add_style "A2:A#{sheet.rows.size}", format_code: "dd/mm/yyyy" if sheet.rows.size > 1
     sheet.column_widths 12, 15, 25, 10, 12, 20, 30, 8, 15, 10, 15, 15, 25, 50
 
     if @assignments.any?
