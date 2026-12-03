@@ -35,7 +35,7 @@ class Admin::QuickbooksStandbyTest < ActionDispatch::IntegrationTest
       address: "San José, Escazú", items: {item.id => {product: "Mesa Roble", quantity: "3"}},
       new_product: "Silla", new_quantity: "4"
     }
-    assert_redirected_to admin_quickbooks_path
+    assert_redirected_to admin_edit_standby_quickbooks_path(@order)
     assert_equal "San José, Escazú", @order.deliveries.first.delivery_address.address
     assert_equal [["Mesa Roble", 3], ["Silla", 4]], @order.order_items.order(:id).pluck(:product, :quantity)
     assert @order.deliveries.first.reload.pending_review?, "still not operational"
@@ -67,9 +67,14 @@ class Admin::QuickbooksStandbyTest < ActionDispatch::IntegrationTest
     wrong.update!(number: "PED-5001", qb_txn_id: "txn-orig", qb_updated_at: 1.day.ago)
     patch admin_standby_quickbooks_path(@order), params: {address: "Heredia centro"}
     get admin_quickbooks_path
-    assert_match(/Reemplazar al existente/, response.body)
+    assert_match(/Número ya usado/, response.body)
+    get admin_edit_standby_quickbooks_path(@order)
+    assert_match(/reemplazar al existente/, response.body)
+    post admin_release_quickbooks_standby_path(@order), params: {number: "PED-5001"}
+    assert_redirected_to admin_edit_standby_quickbooks_path(@order)
+    assert @order.reload.qb_standby, "taken number needs explicit replace"
 
-    post admin_release_quickbooks_standby_path(@order), params: {number: "PED-5001", rename_existing: "PED-5001-ANULADO"}
+    post admin_release_quickbooks_standby_path(@order), params: {number: "PED-5001", replace_existing: "1"}
     assert_equal "PED-5001-ANULADO", wrong.reload.number
     assert_equal "PED-5001", @order.reload.number
     assert_not @order.qb_standby
@@ -109,5 +114,38 @@ class Admin::QuickbooksStandbyTest < ActionDispatch::IntegrationTest
 
     post admin_release_quickbooks_standby_path(order)
     assert_not order.reload.qb_standby
+  end
+
+  test "save and release in one submit fills the missing data and releases" do
+    ProcessQuickbooksXmlJob.new.perform([{
+      "txn_id" => "txn-M", "ref_number" => "5003", "time_modified" => Time.current.iso8601,
+      "due_date" => Date.tomorrow.to_s, "sales_rep_ref" => {"full_name" => "NO-EXISTE"},
+      "sales_order_line_ret" => [{"txn_line_id" => "M1", "quantity" => "1", "desc" => "Sofá"}]
+    }])
+    order = Order.find_by!(number: "PED-5003", qb_standby: true)
+    get admin_quickbooks_path
+    assert_match(/Falta cliente, vendedor y dirección/, response.body)
+
+    patch admin_standby_quickbooks_path(order), params: {release: "1", number: "PED-5003"}
+    assert_redirected_to admin_edit_standby_quickbooks_path(order)
+    assert order.reload.qb_standby
+
+    patch admin_standby_quickbooks_path(order), params: {
+      release: "1", number: "PED-5003", client_name: "Cliente M", seller_id: sellers(:one).id, address: "Cartago"
+    }
+    assert_redirected_to admin_quickbooks_path
+    assert_not order.reload.qb_standby
+  end
+
+  test "retry an order that failed to load" do
+    so = {"txn_id" => "txn-E", "ref_number" => "5004", "time_modified" => Time.current.iso8601,
+      "due_date" => Date.tomorrow.to_s, "sales_rep_ref" => {"full_name" => sellers(:one).seller_code},
+      "customer_ref" => {"full_name" => "Cliente E"}, "ship_address" => {"addr1" => "Alajuela"},
+      "sales_order_line_ret" => [{"txn_line_id" => "E1", "quantity" => "1", "desc" => "Mesa"}]}
+    held = QbStandbyOrder.hold(so, "5004", "error de prueba") && QbStandbyOrder.find_by!(qb_txn_id: "txn-E")
+    post admin_retry_quickbooks_error_path(held)
+    assert_redirected_to admin_quickbooks_path
+    assert Order.exists?(qb_txn_id: "txn-E")
+    assert_not QbStandbyOrder.exists?(held.id)
   end
 end

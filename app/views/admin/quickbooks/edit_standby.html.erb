@@ -1,8 +1,9 @@
+<% missing = missing_fields(@order) %>
 <div class="container mt-4 admin-container-md">
   <nav aria-label="breadcrumb" class="mb-3">
     <ol class="breadcrumb">
       <li class="breadcrumb-item"><%= link_to "QuickBooks", admin_quickbooks_path %></li>
-      <li class="breadcrumb-item active">Editar <%= @order.number %> (stand-by)</li>
+      <li class="breadcrumb-item active">Revisar <%= @order.number %> (stand-by)</li>
     </ol>
   </nav>
 
@@ -12,17 +13,26 @@
       <div class="small text-muted"><%= @order.qb_standby_reason %></div>
     </div>
     <div class="card-body p-4">
+      <% if notice.present? %><div class="alert alert-success"><%= notice %></div><% end %>
       <% if alert.present? %><div class="alert alert-danger"><%= alert %></div><% end %>
+      <% if missing.any? %>
+        <div class="alert alert-warning">Para liberarlo falta: <strong><%= missing.to_sentence %></strong> (marcado en rojo).</div>
+      <% end %>
       <%= form_with url: admin_standby_quickbooks_path(@order), method: :patch do %>
         <div class="row g-3 mb-3">
           <div class="col-md-6">
             <label class="form-label fw-semibold" for="client_name">Cliente</label>
-            <input type="text" id="client_name" name="client_name" class="form-control" value="<%= @order.client.name %>">
+            <% if missing.include?("cliente") %>
+              <input type="text" id="client_name" name="client_name" class="form-control is-invalid" placeholder="Escriba el nombre del cliente" autofocus>
+            <% else %>
+              <input type="text" id="client_name" name="client_name" class="form-control" value="<%= @order.client.name %>">
+            <% end %>
             <div class="form-text">Si el nombre no existe, se crea el cliente.</div>
           </div>
           <div class="col-md-6">
             <label class="form-label fw-semibold" for="seller_id">Vendedor</label>
-            <select id="seller_id" name="seller_id" class="form-select">
+            <select id="seller_id" name="seller_id" class="form-select <%= "is-invalid" if missing.include?("vendedor") %>">
+              <% if missing.include?("vendedor") %><option value="">— Elegir vendedor —</option><% end %>
               <% @sellers.each do |s| %>
                 <option value="<%= s.id %>" <%= "selected" if s.id == @order.seller_id %>><%= s.name %> (<%= s.seller_code %>)</option>
               <% end %>
@@ -33,11 +43,28 @@
             <label class="form-label fw-semibold" for="delivery_date">Fecha de entrega</label>
             <input type="date" id="delivery_date" name="delivery_date" class="form-control" value="<%= @delivery.delivery_date.to_date %>">
           </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold" for="number">Número de pedido</label>
+            <input type="text" id="number" name="number" class="form-control <%= "is-invalid" if @number_taken %>" value="<%= @order.number %>">
+            <% if @number_taken %>
+              <div class="form-check mt-1">
+                <input class="form-check-input" type="checkbox" name="replace_existing" value="1" id="replace_existing">
+                <label class="form-check-label small" for="replace_existing">
+                  <%= @order.number %> ya existe: reemplazar al existente (quedará como <%= @order.number %>-ANULADO)
+                </label>
+              </div>
+              <div class="form-text">O cambie el número.</div>
+            <% end %>
+          </div>
         </div>
 
         <div class="mb-3">
           <label class="form-label fw-semibold" for="address">Dirección de entrega</label>
-          <input type="text" id="address" name="address" class="form-control" value="<%= @delivery.delivery_address.address %>">
+          <% if missing.include?("dirección") %>
+            <input type="text" id="address" name="address" class="form-control is-invalid" placeholder="Escriba la dirección de entrega">
+          <% else %>
+            <input type="text" id="address" name="address" class="form-control" value="<%= @delivery.delivery_address.address %>">
+          <% end %>
         </div>
 
         <label class="form-label fw-semibold">Productos</label>
@@ -49,11 +76,13 @@
           </div>
         <% end %>
         <div class="d-flex gap-2 mb-4">
-          <input type="text" name="new_product" class="form-control" placeholder="Agregar producto">
+          <input type="text" name="new_product" class="form-control <%= "is-invalid" if missing.include?("productos") %>" placeholder="Agregar producto">
           <input type="number" min="1" name="new_quantity" class="form-control w-auto" value="1">
         </div>
 
-        <button type="submit" class="btn btn-primary">Guardar</button>
+        <button type="submit" name="release" value="1" class="btn btn-success"
+                data-turbo-confirm="¿Guardar y liberar? Pasará a rutas y listados.">Guardar y liberar</button>
+        <button type="submit" class="btn btn-outline-primary">Solo guardar</button>
         <%= link_to "Volver", admin_quickbooks_path, class: "btn btn-link" %>
       <% end %>
     </div>

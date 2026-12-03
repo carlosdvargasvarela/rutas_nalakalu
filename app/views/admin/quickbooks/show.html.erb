@@ -26,6 +26,61 @@
         </div>
       <% end %>
 
+      <h6 class="fw-semibold"><i class="bi bi-pause-circle me-2 text-warning"></i>Pedidos en stand-by (<%= @standby_orders.size %>)</h6>
+      <p class="text-muted small">No aparecen en rutas ni listados hasta liberarlos. Los listos se liberan con un clic; los demás, con «Revisar».</p>
+      <% if @standby_orders.empty? %><p class="small text-muted">Ninguno por ahora.</p><% else %>
+      <table class="table table-sm align-middle">
+        <thead><tr><th>Pedido</th><th>Motivo</th><th class="text-end">Acción</th></tr></thead>
+        <tbody>
+          <% @standby_orders.each do |o| %>
+            <% missing = missing_fields(o) %>
+            <% taken = @taken_numbers.include?(o.number) %>
+            <tr>
+              <td>
+                <span class="fw-semibold"><%= o.number %></span><br>
+                <span class="small"><%= o.client.name %></span>
+              </td>
+              <td class="small">
+                <%= o.qb_standby_reason %>
+                <% if missing.any? %><br><span class="badge text-bg-danger">Falta <%= missing.to_sentence %></span><% end %>
+                <% if taken %><br><span class="badge text-bg-warning">Número ya usado</span><% end %>
+              </td>
+              <td class="text-end text-nowrap">
+                <% if missing.empty? && !taken %>
+                  <%= button_to "Liberar", admin_release_quickbooks_standby_path(o), class: "btn btn-sm btn-success", form_class: "d-inline",
+                        data: {turbo_confirm: "¿Liberar #{o.number}? Pasará a rutas y listados."} %>
+                  <%= link_to "Revisar", admin_edit_standby_quickbooks_path(o), class: "btn btn-sm btn-outline-secondary" %>
+                <% else %>
+                  <%= link_to "Revisar y liberar", admin_edit_standby_quickbooks_path(o), class: "btn btn-sm btn-primary" %>
+                <% end %>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+      <% end %>
+
+      <% if @standby.any? %>
+        <hr class="my-4">
+        <h6 class="fw-semibold"><i class="bi bi-x-octagon me-2 text-danger"></i>Pedidos con error, sin cargar (<%= @standby.size %>)</h6>
+        <p class="text-muted small">QuickBooks los envió pero no se pudieron cargar. Corrija la causa (p. ej. cree el vendedor que falta) y use «Reintentar».</p>
+        <table class="table table-sm align-middle">
+          <thead><tr><th>Pedido</th><th>Motivo</th><th>Recibido</th><th></th></tr></thead>
+          <tbody>
+            <% @standby.each do |s| %>
+              <tr>
+                <td><span class="fw-semibold"><%= s.order_number %></span><br><span class="small"><%= s.payload.dig("customer_ref", "full_name") %></span></td>
+                <td class="small"><%= s.reason %></td>
+                <td class="small text-nowrap"><%= l s.created_at, format: :short %></td>
+                <td class="text-end"><%= button_to "Reintentar", admin_retry_quickbooks_error_path(s), class: "btn btn-sm btn-outline-primary" %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      <% end %>
+
+      <hr class="my-4">
+      <h6 class="fw-semibold"><i class="bi bi-calendar-event me-2"></i>Fecha de sincronización</h6>
       <p class="text-muted mb-4">
         Configura desde qué fecha QuickBooks buscará órdenes de venta modificadas en la próxima sincronización.
       </p>
@@ -56,56 +111,6 @@
         <button type="submit" class="btn btn-primary px-4">
           <i class="bi bi-save me-2"></i>Guardar fecha
         </button>
-      <% end %>
-
-
-        <hr class="my-4">
-        <h6 class="fw-semibold"><i class="bi bi-pause-circle me-2 text-warning"></i>Pedidos en stand-by (<%= @standby_orders.size %>)</h6>
-        <p class="text-muted small">Guardados completos, pero no aparecen en rutas ni listados hasta liberarlos. Para liberar, confirme o corrija el número.</p>
-        <% if @standby_orders.empty? %><p class="small text-muted mb-0">Ninguno por ahora.</p><% else %>
-        <table class="table table-sm align-middle">
-          <thead><tr><th>Cliente</th><th>Motivo</th><th>Número</th><th></th></tr></thead>
-          <tbody>
-            <% @standby_orders.each do |o| %>
-              <tr>
-                <td><%= link_to o.client.name, order_path(o) %><br><%= link_to "Editar dirección y productos", admin_edit_standby_quickbooks_path(o), class: "small" %></td>
-                <td class="small"><%= o.qb_standby_reason %></td>
-                <td colspan="2">
-                  <%= form_with url: admin_release_quickbooks_standby_path(o), method: :post, class: "d-flex gap-2" do %>
-                    <input type="text" name="number" value="<%= o.number %>" class="form-control form-control-sm">
-                    <button type="submit" class="btn btn-sm btn-outline-success" data-turbo-confirm="¿Liberar este pedido? Pasará a ser utilizable.">Liberar</button>
-                  <% end %>
-                  <% if @taken_numbers.include?(o.number) %>
-                    <%= form_with url: admin_release_quickbooks_standby_path(o), method: :post, class: "d-flex gap-2 mt-2" do %>
-                      <input type="hidden" name="number" value="<%= o.number %>">
-                      <input type="text" name="rename_existing" value="<%= o.number %>-ANULADO" class="form-control form-control-sm" title="Nuevo número para el pedido anterior">
-                      <button type="submit" class="btn btn-sm btn-outline-warning text-nowrap" data-turbo-confirm="El pedido actual <%= o.number %> se renombrará y este tomará su número. ¿Continuar?">Reemplazar al existente</button>
-                    <% end %>
-                  <% end %>
-                </td>
-              </tr>
-            <% end %>
-          </tbody>
-        </table>
-        <% end %>
-
-      <% if @standby.any? %>
-        <hr class="my-4">
-        <h6 class="fw-semibold"><i class="bi bi-pause-circle me-2 text-warning"></i>Pedidos con error, sin cargar (<%= @standby.size %>)</h6>
-        <p class="text-muted small">QuickBooks los envió pero no se pudieron cargar (error al procesar); se conserva el contenido recibido.</p>
-        <table class="table table-sm">
-          <thead><tr><th>Pedido</th><th>Cliente QB</th><th>Motivo</th><th>Recibido</th></tr></thead>
-          <tbody>
-            <% @standby.each do |s| %>
-              <tr>
-                <td class="fw-semibold"><%= s.order_number %></td>
-                <td><%= s.payload.dig("customer_ref", "full_name") %></td>
-                <td class="small"><%= s.reason %></td>
-                <td class="small"><%= l s.created_at, format: :short %></td>
-              </tr>
-            <% end %>
-          </tbody>
-        </table>
       <% end %>
     </div>
   </div>

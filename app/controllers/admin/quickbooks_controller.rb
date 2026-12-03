@@ -1,8 +1,11 @@
 class Admin::QuickbooksController < ApplicationController
+  helper_method :missing_fields
+
   def show
     @setting = AppSetting.find_or_initialize_by(key: "qb_sync_from_date")
     authorize @setting
-    @standby_orders = Order.where(qb_standby: true).includes(:client).order(created_at: :desc).to_a
+    @standby_orders = Order.where(qb_standby: true).includes(:client, :seller, :order_items, deliveries: :delivery_address)
+      .order(created_at: :desc).to_a
     @taken_numbers = Order.where(qb_standby: false, number: @standby_orders.map(&:number)).pluck(:number)
     @standby = QbStandbyOrder.order(created_at: :desc)
   end
@@ -11,7 +14,8 @@ class Admin::QuickbooksController < ApplicationController
     authorize AppSetting.new(key: "qb_sync_from_date"), :update?
     @order = Order.find_by!(id: params[:id], qb_standby: true)
     @delivery = @order.deliveries.first
-    @sellers = Seller.order(:name)
+    @sellers = Seller.where.not(seller_code: ProcessQuickbooksXmlJob::PLACEHOLDER_SELLER_CODE).order(:name)
+    @number_taken = Order.exists?(number: @order.number, qb_standby: false)
   end
 
   # Corrige dirección y productos de un pedido en stand-by (sigue sin ser operativo).
@@ -49,7 +53,8 @@ class Admin::QuickbooksController < ApplicationController
         delivery.delivery_items.create!(order_item: item, quantity_delivered: qty, status: :pending)
       end
     end
-    redirect_to admin_quickbooks_path, notice: "#{order.number} actualizado (sigue en stand-by)."
+    return release if params[:release].present?
+    redirect_to admin_edit_standby_quickbooks_path(order), notice: "Cambios guardados (sigue en stand-by)."
   rescue ActiveRecord::RecordInvalid, Date::Error => e
     redirect_to admin_edit_standby_quickbooks_path(params[:id]), alert: e.message
   end
@@ -57,25 +62,19 @@ class Admin::QuickbooksController < ApplicationController
   def release
     authorize AppSetting.new(key: "qb_sync_from_date"), :update?
     order = Order.find_by!(id: params[:id], qb_standby: true)
-    if order.order_items.none?
-      return redirect_to admin_quickbooks_path, alert: "#{order.number} no tiene productos: complételo antes de liberarlo."
-    end
-    placeholders = []
-    placeholders << "cliente" if order.client.name == ProcessQuickbooksXmlJob::PLACEHOLDER_CLIENT
-    placeholders << "vendedor" if order.seller.seller_code == ProcessQuickbooksXmlJob::PLACEHOLDER_SELLER_CODE
-    placeholders << "dirección" if order.deliveries.first.delivery_address.address == ProcessQuickbooksXmlJob::PLACEHOLDER_ADDRESS
-    if placeholders.any?
-      return redirect_to admin_quickbooks_path, alert: "#{order.number}: falta definir #{placeholders.to_sentence} antes de liberarlo."
-    end
+    # los errores se corrigen en la pantalla de revisión, así que se vuelve ahí
+    fail_to = ->(msg) { redirect_to admin_edit_standby_quickbooks_path(order), alert: msg }
+    missing = missing_fields(order)
+    return fail_to.("Falta definir #{missing.to_sentence} antes de liberarlo.") if missing.any?
     number = params[:number].to_s.strip.presence || order.number
     # Reemplazar: el pedido operativo con ese número (el incorrecto) se renombra y este toma su número.
-    rename_to = params[:rename_existing].to_s.strip.presence
+    rename_to = "#{number}-ANULADO" if params[:replace_existing] == "1"
     existing = Order.find_by(number: number, qb_standby: false)
     if existing && !rename_to
-      return redirect_to admin_quickbooks_path, alert: "#{number} ya existe: indique otro número para liberarlo."
+      return fail_to.("#{number} ya existe: cambie el número o marque «Reemplazar al existente».")
     end
     if existing && Order.exists?(number: rename_to)
-      return redirect_to admin_quickbooks_path, alert: "#{rename_to} ya existe: indique otro número para el pedido anterior."
+      return fail_to.("#{rename_to} ya existe: cambie el número.")
     end
     Order.transaction do
       existing&.update!(number: rename_to)
@@ -83,6 +82,19 @@ class Admin::QuickbooksController < ApplicationController
       order.deliveries.pending_review.update_all(status: Delivery.statuses[:scheduled])
     end
     redirect_to admin_quickbooks_path, notice: existing ? "#{number} liberado; el anterior quedó como #{rename_to}." : "#{number} liberado."
+  end
+
+  # Vuelve a procesar un pedido que dio error (p. ej. después de crear el vendedor que faltaba).
+  def retry_error
+    authorize AppSetting.new(key: "qb_sync_from_date"), :update?
+    held = QbStandbyOrder.find(params[:id])
+    ProcessQuickbooksXmlJob.new.perform([held.payload])
+    if Order.exists?(qb_txn_id: held.qb_txn_id)
+      held.destroy!
+      redirect_to admin_quickbooks_path, notice: "#{held.order_number} cargado."
+    else
+      redirect_to admin_quickbooks_path, alert: "#{held.order_number} sigue con error: #{held.reload.reason}"
+    end
   end
 
   def update
@@ -99,5 +111,18 @@ class Admin::QuickbooksController < ApplicationController
     redirect_to admin_quickbooks_path, notice: "Fecha de sincronización actualizada."
   rescue Date::Error
     redirect_to admin_quickbooks_path, alert: "Fecha inválida."
+  end
+
+  private
+
+  # Datos que QuickBooks no mandó y quedaron con valor de relleno: impiden liberar.
+  def missing_fields(order)
+    delivery = order.deliveries.first
+    [
+      ("cliente" if order.client.name == ProcessQuickbooksXmlJob::PLACEHOLDER_CLIENT),
+      ("vendedor" if order.seller.seller_code == ProcessQuickbooksXmlJob::PLACEHOLDER_SELLER_CODE),
+      ("dirección" if delivery.delivery_address.address == ProcessQuickbooksXmlJob::PLACEHOLDER_ADDRESS),
+      ("productos" if order.order_items.empty?)
+    ].compact
   end
 end
