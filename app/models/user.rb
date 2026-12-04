@@ -37,6 +37,10 @@ class User < ApplicationRecord
 
   # Metodos
 
+  # Desactivado desde Admin → Usuarios: no puede iniciar sesión.
+  def active_for_authentication? = super && active?
+  def inactive_message = active? ? super : :deactivated
+
   def unread_notifications_count
     notifications.unread.count
   end

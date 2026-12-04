@@ -32,4 +32,26 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
     get edit_admin_user_url(seller)
     assert_select "input[readonly]", false
   end
+
+  test "deactivating a user blocks login and moves their seller to the end of the deliveries filter" do
+    seller_user = users(:two)
+    seller_user.update!(role: :seller, force_password_change: false)
+    sellers(:two).update!(name: "Aaa primero alfabéticamente")
+    sign_in @admin
+
+    patch toggle_active_admin_user_url(seller_user)
+    assert_not seller_user.reload.active?
+
+    get deliveries_url
+    labels = css_select("select[name='q[order_seller_id_in][]'] option").map(&:text)
+    assert_equal "Aaa primero alfabéticamente · SELLER002 (inactivo)", labels.last
+
+    patch toggle_active_admin_user_url(@admin)
+    assert @admin.reload.active?, "cannot deactivate yourself"
+
+    sign_out @admin
+    sign_in seller_user
+    get deliveries_url
+    assert_redirected_to new_user_session_path
+  end
 end

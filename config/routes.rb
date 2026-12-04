@@ -283,6 +283,7 @@ Rails.application.routes.draw do
         post :send_reset_password
         patch :unlock
         patch :toggle_notifications
+        patch :toggle_active
         patch :regenerate_api_token
       end
     end

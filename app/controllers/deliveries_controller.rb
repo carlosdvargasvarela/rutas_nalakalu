@@ -25,7 +25,7 @@ class DeliveriesController < ApplicationController
   def index
     authorize Delivery
 
-    @sellers = Seller.order(:name)
+    @sellers = Seller.for_filter
     session[:deliveries_return_to] = request.fullpath
 
     excluded_from_index = []
@@ -981,7 +981,7 @@ class DeliveriesController < ApplicationController
   # reusando la vista deliveries/index.
   def by_week
     authorize Delivery, :index?
-    @sellers = Seller.order(:name)
+    @sellers = Seller.for_filter
     session[:deliveries_return_to] = request.fullpath
     @week = (1..53).cover?(params[:week].to_i) ? params[:week].to_i : Date.current.cweek
     @year = (params[:year].to_i >= 2000) ? params[:year].to_i : Date.current.cwyear
@@ -996,7 +996,7 @@ class DeliveriesController < ApplicationController
   # service_case, reusando la vista deliveries/index.
   def service_cases
     authorize Delivery, :index?
-    @sellers = Seller.order(:name)
+    @sellers = Seller.for_filter
     session[:deliveries_return_to] = request.fullpath
     scope = Delivery.joins(order: :client).merge(Delivery.with_service_cases).includes(:order, :delivery_address, :delivery_items)
     @q = scope.ransack(params[:q])

@@ -9,7 +9,7 @@ module ApiTokenAuthenticatable
 
   def authenticate_api_token!
     token = request.headers["X-Driver-Token"].presence
-    @current_api_user = token && User.find_by(api_token: token)
+    @current_api_user = token && User.find_by(api_token: token, active: true)
     render json: { error: "No autorizado" }, status: :unauthorized unless @current_api_user
   end
 

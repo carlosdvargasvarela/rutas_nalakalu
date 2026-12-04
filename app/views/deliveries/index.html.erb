@@ -115,7 +115,7 @@
                    data-searchable-select-search-placeholder-value="Buscar vendedor..."
                    data-searchable-select-multiple-value="true">
                 <%= f.select :order_seller_id_in,
-                    options_from_collection_for_select(@sellers, :id, ->(s) { "#{s.name} · #{s.seller_code}" }, Array(params.dig(:q, :order_seller_id_in))),
+                    options_from_collection_for_select(@sellers, :id, :filter_label, Array(params.dig(:q, :order_seller_id_in))),
                     {},
                     { class: "form-select form-select-sm bg-light", multiple: true } %>
               </div>

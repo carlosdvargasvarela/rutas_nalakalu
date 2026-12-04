@@ -3,11 +3,15 @@
 <% notif_on = user.send_notifications? %>
 <div class="d-flex flex-wrap gap-2 mb-3">
   <%# Estado (bloqueado / activo) %>
+  <% if !user.active? %>
+    <span class="badge bg-secondary"><i class="bi bi-person-x me-1"></i>Desactivado</span>
+  <% else %>
   <span class="badge <%= locked ? 'bg-danger' : 'bg-success' %>">
     <% icon_state_class = locked ? 'bi-lock-fill' : 'bi-unlock-fill' %>
     <i class="bi <%= icon_state_class %> me-1"></i>
     <%= locked ? "Bloqueado" : "Activo" %>
   </span>
+  <% end %>
   <%# Reenviar acceso %>
   <%= button_to send_reset_password_admin_user_path(user),
       method: :post,
@@ -24,6 +28,16 @@
         form: { data: { turbo_confirm: "¿Desbloquear a #{user.name}?" } } do %>
       <i class="bi bi-unlock me-1"></i>
       Desbloquear
+    <% end %>
+  <% end %>
+  <%# Desactivar / reactivar (quien ya no trabaja con nosotros) %>
+  <% unless user == current_user %>
+    <%= button_to toggle_active_admin_user_path(user),
+        method: :patch,
+        class: "btn btn-sm #{user.active? ? 'btn-outline-danger' : 'btn-outline-success'}",
+        form: { data: { turbo_confirm: user.active? ? "¿Desactivar a #{user.name}? No podrá entrar a la app." : "¿Reactivar a #{user.name}?" } } do %>
+      <i class="bi <%= user.active? ? 'bi-person-x' : 'bi-person-check' %> me-1"></i>
+      <%= user.active? ? "Desactivar" : "Reactivar" %>
     <% end %>
   <% end %>
   <%# Toggle notificaciones %>

@@ -2,7 +2,7 @@
 class Admin::UsersController < ApplicationController
   before_action :authenticate_user!
   before_action :require_admin!
-  before_action :set_user, only: [ :edit, :update, :send_reset_password, :unlock, :toggle_notifications, :regenerate_api_token ]
+  before_action :set_user, only: [ :edit, :update, :send_reset_password, :unlock, :toggle_notifications, :toggle_active, :regenerate_api_token ]
 
   def index
     authorize User
@@ -80,6 +80,13 @@ class Admin::UsersController < ApplicationController
     @user.update!(send_notifications: !@user.send_notifications)
     status = @user.send_notifications? ? "activadas" : "desactivadas"
     redirect_to admin_users_path, notice: "Notificaciones #{status} para #{@user.name}"
+  end
+
+  def toggle_active
+    authorize @user, :update?
+    return redirect_to admin_users_path, alert: "No puede desactivar su propio usuario." if @user == current_user
+    @user.update!(active: !@user.active?)
+    redirect_to admin_users_path, notice: "#{@user.name} #{@user.active? ? "reactivado" : "desactivado"}."
   end
 
   def regenerate_api_token
