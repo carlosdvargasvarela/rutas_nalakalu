@@ -115,21 +115,21 @@ class ReportsController < ApplicationController
   end
 
   # Entregas por hacer, por vendedor(a): resumen por día y una hoja por vendedor(a).
-  # Usa los mismos filtros q del listado de entregas.
+  # Usa los mismos filtros q del listado de entregas. Con detalle=1, una línea por producto.
   NOT_TO_DELIVER = %w[delivered rescheduled cancelled archived failed pending_review].freeze
 
   def deliveries_by_seller
     authorize Delivery, :index?
 
     @deliveries = Delivery.where.not(status: NOT_TO_DELIVER).ransack(params[:q]).result.distinct
-      .includes(order: [:client, :seller], delivery_address: [], delivery_items: [])
+      .includes(order: [:client, :seller], delivery_address: [], delivery_items: :order_item)
       .order(:delivery_date)
       .to_a
 
     respond_to do |format|
       format.xlsx do
         response.headers["Content-Disposition"] =
-          "attachment; filename=entregas_por_vendedor_#{Date.current.strftime("%Y%m%d")}.xlsx"
+          "attachment; filename=entregas_por_vendedor#{"_detalle" if params[:detalle].present?}_#{Date.current.strftime("%Y%m%d")}.xlsx"
       end
     end
   end

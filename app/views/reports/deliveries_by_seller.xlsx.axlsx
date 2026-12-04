@@ -4,9 +4,10 @@ date = wb.styles.add_style(format_code: "dd/mm/yyyy")
 
 # Solo cuentan los productos que todavía se van a entregar; una entrega sin ninguno no se lista.
 pending_items = %w[delivered rescheduled cancelled archived failed]
+detail = params[:detalle].present?
 rows = @deliveries.filter_map do |d|
-  qty = d.delivery_items.reject { |i| pending_items.include?(i.status) }.sum(&:quantity)
-  [d, qty] if qty.positive?
+  items = d.delivery_items.reject { |i| pending_items.include?(i.status) || i.quantity.to_i.zero? }
+  [d, items] if items.any?
 end
 seller_name = ->(d) { d.order.seller.name }
 
@@ -27,13 +28,17 @@ rows.group_by { |d, _| seller_name.(d) }.sort_by(&:first).each do |seller, list|
   used_names << name
 
   wb.add_worksheet(name: name) do |sheet|
-    sheet.add_row ["Fecha de entrega", "Cliente", "Pedido", "Cantidad de productos", "Dirección", "Provincia", "Cantón", "Distrito"], style: header
-    list.each do |d, qty|
+    sheet.add_row ["Fecha de entrega", "Cliente", "Pedido", *(detail ? ["Producto", "Cantidad"] : ["Cantidad de productos"]),
+      "Dirección", "Provincia", "Cantón", "Distrito"], style: header
+    list.each do |d, items|
       a = d.delivery_address
-      sheet.add_row [d.delivery_date.to_date, d.order.client.name, d.order.number, qty, a.address, a.province, a.canton, a.district],
-        style: [date, nil, nil, nil, nil, nil, nil, nil]
+      lines = detail ? items.map { |i| [i.order_item.product, i.quantity] } : [[items.sum(&:quantity)]]
+      lines.each do |product_cols|
+        sheet.add_row [d.delivery_date.to_date, d.order.client.name, d.order.number, *product_cols, a.address, a.province, a.canton, a.district],
+          style: [date]
+      end
     end
-    sheet.column_widths 16, 30, 14, 12, 45, 14, 18, 18
-    sheet.auto_filter = "A1:H#{sheet.rows.size}"
+    sheet.column_widths(*[16, 30, 14, *(detail ? [40, 10] : [12]), 45, 14, 18, 18])
+    sheet.auto_filter = "A1:#{detail ? "I" : "H"}#{sheet.rows.size}"
   end
 end

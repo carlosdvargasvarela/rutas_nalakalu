@@ -93,5 +93,20 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
   ensure
     file&.unlink
   end
+
+  test "deliveries_by_seller with detalle lists one row per valid product line" do
+    delivery = deliveries(:one)
+    get report_deliveries_by_seller_url(format: :xlsx, detalle: 1)
+    assert_response :success
+
+    file = Tempfile.new(["report", ".xlsx"]).tap { |f| f.binmode; f.write(response.body); f.close }
+    sheet = Roo::Spreadsheet.open(file.path).sheet(delivery.order.seller.name.first(31))
+    assert_equal "Producto", sheet.row(1)[3]
+    products = (2..sheet.last_row).map { |r| sheet.row(r)[3] }
+    expected = delivery.delivery_items.reject { |i| %w[delivered rescheduled cancelled archived failed].include?(i.status) }
+    expected.each { |i| assert_includes products, i.order_item.product }
+  ensure
+    file&.unlink
+  end
 end
 
