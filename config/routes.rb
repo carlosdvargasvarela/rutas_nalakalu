@@ -269,6 +269,7 @@ Rails.application.routes.draw do
   scope :reports, as: :report do
     get :deliveries_by_client, to: "reports#deliveries_by_client"
     get :deliveries_in_plan, to: "reports#deliveries_in_plan"
+    get :deliveries_by_seller, to: "reports#deliveries_by_seller"
   end
 
   namespace :admin do

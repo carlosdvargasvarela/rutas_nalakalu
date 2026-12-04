@@ -71,4 +71,27 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     rows = xlsx_rows.flatten.compact.join(" ")
     refute_match assigned.order.number, rows
   end
+
+  test "deliveries_by_seller: daily count per seller plus one sheet per seller, without delivered ones" do
+    pending, done = deliveries(:one), deliveries(:two)
+    pending.order.update_columns(number: "PED-PEND-1")
+    done.order.update_columns(number: "PED-DONE-1")
+    done.update_columns(status: Delivery.statuses[:delivered])
+    pending.delivery_address.update_columns(province: "Heredia", canton: "Belén", district: "La Ribera")
+
+    get report_deliveries_by_seller_url(format: :xlsx)
+    assert_response :success
+
+    file = Tempfile.new(["report", ".xlsx"]).tap { |f| f.binmode; f.write(response.body); f.close }
+    book = Roo::Spreadsheet.open(file.path)
+    assert_equal "Entregas por día", book.sheets.first
+    seller_sheet = book.sheet(pending.order.seller.name.first(31))
+    cells = (1..seller_sheet.last_row).flat_map { |r| seller_sheet.row(r) }.compact.map(&:to_s)
+    assert_includes cells, "PED-PEND-1"
+    assert_includes cells, "La Ribera"
+    refute_includes book.sheets.flat_map { |n| s = book.sheet(n); (1..s.last_row).flat_map { |r| s.row(r) } }.map(&:to_s), "PED-DONE-1"
+  ensure
+    file&.unlink
+  end
 end
+

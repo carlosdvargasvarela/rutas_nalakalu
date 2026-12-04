@@ -1,0 +1,39 @@
+wb = xlsx_package.workbook
+header = wb.styles.add_style(bg_color: "1B3A6B", fg_color: "FFFFFF", b: true, alignment: {horizontal: :center, vertical: :center})
+date = wb.styles.add_style(format_code: "dd/mm/yyyy")
+
+# Solo cuentan los productos que todavía se van a entregar; una entrega sin ninguno no se lista.
+pending_items = %w[delivered rescheduled cancelled archived failed]
+rows = @deliveries.filter_map do |d|
+  qty = d.delivery_items.reject { |i| pending_items.include?(i.status) }.sum(&:quantity)
+  [d, qty] if qty.positive?
+end
+seller_name = ->(d) { d.order.seller.name }
+
+wb.add_worksheet(name: "Entregas por día") do |sheet|
+  sheet.add_row ["Fecha de entrega", "Vendedor(a)", "Entregas"], style: header
+  rows.group_by { |d, _| [d.delivery_date.to_date, seller_name.(d)] }.sort_by(&:first).each do |(day, seller), list|
+    sheet.add_row [day, seller, list.size], style: [date, nil, nil]
+  end
+  sheet.column_widths 16, 30, 10
+  sheet.auto_filter = "A1:C#{sheet.rows.size}" if sheet.rows.size > 1
+end
+
+used_names = []
+rows.group_by { |d, _| seller_name.(d) }.sort_by(&:first).each do |seller, list|
+  # Excel: nombres de hoja únicos, de hasta 31 caracteres y sin []:*?/\
+  name = seller.gsub(%r{[\[\]:*?/\\]}, " ").strip.first(31).presence || "Sin nombre"
+  name = "#{name.first(27)} (#{used_names.count { |n| n.start_with?(name.first(27)) } + 1})" if used_names.include?(name)
+  used_names << name
+
+  wb.add_worksheet(name: name) do |sheet|
+    sheet.add_row ["Fecha de entrega", "Cliente", "Pedido", "Cantidad de productos", "Dirección", "Provincia", "Cantón", "Distrito"], style: header
+    list.each do |d, qty|
+      a = d.delivery_address
+      sheet.add_row [d.delivery_date.to_date, d.order.client.name, d.order.number, qty, a.address, a.province, a.canton, a.district],
+        style: [date, nil, nil, nil, nil, nil, nil, nil]
+    end
+    sheet.column_widths 16, 30, 14, 12, 45, 14, 18, 18
+    sheet.auto_filter = "A1:H#{sheet.rows.size}"
+  end
+end
