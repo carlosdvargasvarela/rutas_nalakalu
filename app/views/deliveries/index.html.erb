@@ -110,6 +110,10 @@
                 <span class="input-group-text bg-light border-start-0 border-end-0 text-muted"><i class="bi bi-hash"></i></span>
                 <%= f.search_field :order_number_cont, class: "form-control bg-light border-start-0", placeholder: "N°..." %>
               </div>
+              <div class="input-group input-group-sm">
+                <span class="input-group-text bg-light border-end-0 text-muted"><i class="bi bi-shop"></i></span>
+                <%= f.search_field :vendor_name_cont, class: "form-control bg-light border-start-0", placeholder: "Proveedor (mandados)..." %>
+              </div>
               <div data-controller="searchable-select"
                    data-searchable-select-placeholder-value="Todos los vendedores"
                    data-searchable-select-search-placeholder-value="Buscar vendedor..."

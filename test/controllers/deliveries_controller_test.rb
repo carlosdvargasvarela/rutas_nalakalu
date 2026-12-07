@@ -15,6 +15,20 @@ class DeliveriesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "filters mandados by vendor name (matched by address coordinates)" do
+    vendor = Vendor.create!(name: "Maderas del Valle", vendor_addresses_attributes: [{address: "X", latitude: 9.9, longitude: -84.0}])
+    va = vendor.vendor_addresses.first
+    mandado, other = deliveries(:one), deliveries(:two)
+    mandado.delivery_address.update_columns(latitude: va.latitude, longitude: va.longitude)
+    other.delivery_address.update_columns(latitude: 10.5, longitude: -85.0) if other.delivery_address_id != mandado.delivery_address_id
+
+    assert_equal [mandado.id], Delivery.vendor_name_cont("maderas").pluck(:id)
+    assert_empty Delivery.vendor_name_cont("otro proveedor")
+
+    get deliveries_url(q: {vendor_name_cont: "maderas"})
+    assert_response :success
+  end
+
   test "should get show" do
     get delivery_url(deliveries(:one))
     assert_response :success

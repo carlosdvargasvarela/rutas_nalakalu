@@ -248,6 +248,20 @@ class Delivery < ApplicationRecord
     %w[order delivery_address delivery_items]
   end
 
+  # Mandados por nombre de proveedor: el proveedor se reconoce porque la dirección
+  # coincide en coordenadas con una de sus direcciones (igual que DeliveryAddress#matching_vendor).
+  scope :vendor_name_cont, ->(name) {
+    where(delivery_address_id: DeliveryAddress
+      .joins("JOIN vendor_addresses ON vendor_addresses.latitude = delivery_addresses.latitude AND vendor_addresses.longitude = delivery_addresses.longitude")
+      .joins("JOIN vendors ON vendors.id = vendor_addresses.vendor_id")
+      .where("LOWER(vendors.name) LIKE ?", "%#{sanitize_sql_like(name.to_s.downcase)}%")
+      .select(:id))
+  }
+
+  def self.ransackable_scopes(_auth_object = nil)
+    %i[vendor_name_cont]
+  end
+
   # Filtra `scope` a las entregas donde el predicate de instancia (ej.
   # :requires_service_case_action?, :requires_repair_service_action?) da
   # true. Esos predicates dependen de keywords dinámicos y normalización de
