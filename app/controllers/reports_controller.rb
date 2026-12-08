@@ -25,13 +25,7 @@ class ReportsController < ApplicationController
     statuses = Array(params[:status]).reject(&:blank?)
     @deliveries = @deliveries.where(status: statuses) if statuses.present?
 
-    if params[:only_service_cases].present?
-      @deliveries = Delivery.filter_by_predicate(@deliveries, :requires_service_case_action?)
-    end
-
-    if params[:only_repair_services].present?
-      @deliveries = Delivery.filter_by_predicate(@deliveries, :requires_repair_service_action?)
-    end
+    @deliveries = Delivery.filter_by_service_flags(@deliveries, params)
 
     respond_to do |format|
       format.html
@@ -88,13 +82,7 @@ class ReportsController < ApplicationController
     excluded_from_index = params[:show_archived] == "1" ? [:pending_review] : [:archived, :pending_review]
     base_scope = Delivery.joins(:delivery_plan_assignment).where.not(status: excluded_from_index)
 
-    if params[:only_service_cases].present?
-      base_scope = Delivery.filter_by_predicate(base_scope, :requires_service_case_action?)
-    end
-
-    if params[:only_repair_services].present?
-      base_scope = Delivery.filter_by_predicate(base_scope, :requires_repair_service_action?)
-    end
+    base_scope = Delivery.filter_by_service_flags(base_scope, params)
 
     @q = base_scope.ransack(params[:q])
     @deliveries = @q.result.distinct

@@ -1,4 +1,5 @@
 require "test_helper"
+require "minitest/mock"
 
 class DeliveriesControllerTest < ActionDispatch::IntegrationTest
   include Devise::Test::IntegrationHelpers
@@ -12,6 +13,26 @@ class DeliveriesControllerTest < ActionDispatch::IntegrationTest
 
   test "should get index" do
     get deliveries_url
+    assert_response :success
+  end
+
+  test "service-case and repair filters combine with OR" do
+    one, two = deliveries(:one), deliveries(:two)
+    delivery_items(:one).order_item.update_columns(product: "Sofá zzsvc")
+    delivery_items(:two).order_item.update_columns(product: "Silla zzrep")
+    keywords = ->(kind) { {"keywords" => [kind == "service_case" ? "zzsvc" : "zzrep"]} }
+
+    Deliveries::Vocabulary.stub(:detector_keywords, keywords) do
+      both = {only_service_cases: "1", only_repair_services: "1"}
+      assert_equal [one.id, two.id].sort, Delivery.filter_by_service_flags(Delivery.all, both).pluck(:id).sort
+      assert_equal [one.id], Delivery.filter_by_service_flags(Delivery.all, {only_service_cases: "1"}).pluck(:id)
+      assert_equal [two.id], Delivery.filter_by_service_flags(Delivery.all, {only_repair_services: "1"}).pluck(:id)
+
+      delivery_items(:two).order_item.update_columns(product: "Silla normal")
+      assert_equal [one.id], Delivery.filter_by_service_flags(Delivery.all, both).pluck(:id)
+    end
+
+    get deliveries_url(only_service_cases: "1", only_repair_services: "1")
     assert_response :success
   end
 

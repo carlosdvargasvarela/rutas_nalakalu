@@ -50,13 +50,7 @@ class DeliveriesController < ApplicationController
     excluded_statuses = %i[delivered rescheduled cancelled archived failed pending_review]
     base_scope = base_scope.where.not(status: excluded_statuses) if params[:no_plan].present?
 
-    if params[:only_service_cases].present?
-      base_scope = Delivery.filter_by_predicate(base_scope, :requires_service_case_action?)
-    end
-
-    if params[:only_repair_services].present?
-      base_scope = Delivery.filter_by_predicate(base_scope, :requires_repair_service_action?)
-    end
+    base_scope = Delivery.filter_by_service_flags(base_scope, params)
 
     @q = base_scope.ransack(params[:q])
     deliveries_scope = @q.result.includes(order: [:client, :seller, :order_contacts], delivery_address: :client, delivery_plan_assignment: :delivery_plan)

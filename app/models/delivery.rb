@@ -262,19 +262,23 @@ class Delivery < ApplicationRecord
     %i[vendor_name_cont]
   end
 
-  # Filtra `scope` a las entregas donde el predicate de instancia (ej.
-  # :requires_service_case_action?, :requires_repair_service_action?) da
-  # true. Esos predicates dependen de keywords dinámicos y normalización de
-  # texto (ver Deliveries::ServiceCaseDetector/RepairServiceDetector) que no
-  # es practicable expresar en SQL, así que hay que cargar y evaluar en
-  # memoria — esto al menos evita repetir ese "select → ids → where(id:)"
-  # en cada controller que necesita filtrar por uno de estos predicates.
+  # Filtros "solo casos de servicio" / "solo reparaciones": si se marcan los dos,
+  # quedan las entregas que son caso de servicio O reparación (no hace falta
+  # que sean ambas); las que no son ninguna se descartan.
+  # Los predicates dependen de keywords dinámicos y normalización de texto
+  # (ver Deliveries::ServiceCaseDetector/RepairServiceDetector) que no es
+  # practicable expresar en SQL, así que se evalúan en memoria.
   #
   # @param scope [ActiveRecord::Relation<Delivery>]
-  # @param predicate [Symbol] nombre de un predicate de instancia (ej. :requires_service_case_action?)
+  # @param params [Hash] con :only_service_cases y/o :only_repair_services
   # @return [ActiveRecord::Relation<Delivery>]
-  def self.filter_by_predicate(scope, predicate)
-    ids = scope.includes(delivery_items: :order_item).select { |d| d.public_send(predicate) }.map(&:id)
+  def self.filter_by_service_flags(scope, params)
+    predicates = []
+    predicates << :requires_service_case_action? if params[:only_service_cases].present?
+    predicates << :requires_repair_service_action? if params[:only_repair_services].present?
+    return scope if predicates.empty?
+
+    ids = scope.includes(delivery_items: :order_item).select { |d| predicates.any? { |p| d.public_send(p) } }.map(&:id)
     scope.where(id: ids)
   end
 
