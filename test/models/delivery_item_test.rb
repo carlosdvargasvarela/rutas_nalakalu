@@ -27,6 +27,17 @@ class DeliveryItemTest < ActiveSupport::TestCase
     assert item.reload.visible_to_all?
   end
 
+  test "visible_to_driver? also shows delivered items, still hides cancelled" do
+    item = delivery_items(:one)
+
+    item.update_columns(status: DeliveryItem.statuses["delivered"])
+    refute item.reload.visible_to_all?
+    assert item.visible_to_driver?
+
+    item.update_columns(status: DeliveryItem.statuses["cancelled"])
+    refute item.reload.visible_to_driver?
+  end
+
   test "statuses_hidden_by_default hides nothing when the list would end up empty" do
     assert_equal %w[Reprogramado Archivado], DeliveryItem.statuses_hidden_by_default(%w[Confirmado Archivado])
     assert_empty DeliveryItem.statuses_hidden_by_default(%w[Reprogramado Archivado])

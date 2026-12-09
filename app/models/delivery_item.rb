@@ -68,7 +68,7 @@ class DeliveryItem < ApplicationRecord
   # cancelled/failed/rescheduled/warehousing quedan afuera porque confunden a
   # logística/vendedores — un producto cancelado no debería seguir
   # apareciendo como si fuera parte de la entrega.
-  # ponytail: delivered sale de la ruta para no-admins (vista, Excel, PDF, chofer); admin ve todo.
+  # ponytail: delivered sale de la ruta para no-admins (vista, Excel, PDF); admin y chofer (visible_to_driver?) lo ven.
   VISIBLE_TO_ALL_STATUSES = %w[pending confirmed in_plan in_route loaded_on_truck].freeze
 
   scope :service_cases, -> { where(service_case: true) }
@@ -190,6 +190,12 @@ class DeliveryItem < ApplicationRecord
   # @return [Boolean]
   def visible_to_all?
     status.in?(VISIBLE_TO_ALL_STATUSES)
+  end
+
+  # El chofer sí ve lo ya entregado (para el resto de no-admins se oculta).
+  # @return [Boolean]
+  def visible_to_driver?
+    visible_to_all? || delivered?
   end
 
   # @return [Boolean] true si el status admite acciones masivas (bulk actions)
