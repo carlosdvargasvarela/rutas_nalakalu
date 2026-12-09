@@ -23,6 +23,11 @@
           <i class="bi bi-plus-circle me-1"></i> Agregar parada
         </button>
       </li>
+      <li class="nav-item">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#moveDeliveries" type="button">
+          <i class="bi bi-arrow-left-right me-1"></i> Mover entregas
+        </button>
+      </li>
     </ul>
     <div class="tab-content">
       <div class="tab-pane fade show active" id="assignment">
@@ -36,6 +41,9 @@
       </div>
       <div class="tab-pane fade" id="addDelivery">
         <%= render "delivery_plans/edit_partials/add_delivery", available_deliveries: @available_deliveries, delivery_plan: @delivery_plan %>
+      </div>
+      <div class="tab-pane fade" id="moveDeliveries">
+        <%= render "delivery_plans/edit_partials/move_deliveries", assignments: @assignments, delivery_plan: @delivery_plan %>
       </div>
     </div>
   </div>

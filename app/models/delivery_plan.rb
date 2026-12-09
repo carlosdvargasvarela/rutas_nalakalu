@@ -102,6 +102,62 @@ class DeliveryPlan < ApplicationRecord
     }
   end
 
+  # Planes abiertos del mismo día a los que se le pueden pasar paradas.
+  # @return [ActiveRecord::Relation<DeliveryPlan>]
+  def move_targets
+    date = first_delivery_date
+    return DeliveryPlan.none if date.nil?
+
+    DeliveryPlan.with_deliveries_on(date)
+      .where.not(id: id)
+      .where.not(status: [:completed, :aborted])
+      .includes(:driver)
+  end
+
+  # Pasa paradas pendientes de este plan a `target` (mismo día). Las que caen
+  # en la misma ubicación que una parada del destino se agrupan con ella; el
+  # resto va al final. Las paradas ya iniciadas/completadas no se mueven.
+  # ponytail: el status de la entrega no se toca (sigue in_plan); si algún día
+  # se mueve de un plan draft a uno activo y hace falta, llamar change_deliveries_statuses.
+  # @return [Integer] cuántas paradas se movieron
+  def move_assignments_to!(target, assignment_ids)
+    raise ArgumentError, "Elige un plan destino distinto." if target.id == id
+    raise ArgumentError, "El plan destino ya está cerrado." if target.status_completed? || target.status_aborted?
+    raise ArgumentError, "El plan destino debe ser del mismo día." if target.first_delivery_date != first_delivery_date
+
+    moving = delivery_plan_assignments.pending.where(id: assignment_ids).includes(delivery: :delivery_address).to_a
+    grouper = DeliveryPlanStopGrouper.new(target)
+    last_stop = target.delivery_plan_assignments.maximum(:stop_order).to_i
+
+    transaction do
+      moving.each do |a|
+        stop = grouper.find_stop_for_location(a.delivery) || (last_stop += 1)
+        # update_columns: acts_as_list reacomodaría ambos planes en cascada.
+        a.update_columns(delivery_plan_id: target.id, stop_order: stop)
+
+        label = "Pedido #{a.delivery.order_number} — #{a.delivery.delivery_address&.address}"
+        PlanEvent.record(delivery_plan: self, action: "stop_removed", actor: AuditActor.current,
+          payload: {delivery_id: a.delivery_id, delivery_label: label, moved_to_plan_id: target.id})
+        PlanEvent.record(delivery_plan: target, action: "stop_added", actor: AuditActor.current,
+          payload: {delivery_id: a.delivery_id, delivery_label: label, moved_from_plan_id: id})
+      end
+      compact_stop_orders!
+    end
+
+    moving.size
+  end
+
+  # Renumera las paradas 1, 2, 3... sin huecos (respetando las agrupadas).
+  def compact_stop_orders!
+    mapping = delivery_plan_assignments.pluck(:stop_order).compact.uniq.sort.each_with_index.to_h { |old, i| [old, i + 1] }
+    transaction do
+      delivery_plan_assignments.reload.each do |a|
+        new_stop = mapping[a.stop_order]
+        a.update_column(:stop_order, new_stop) if new_stop && new_stop != a.stop_order
+      end
+    end
+  end
+
   # Recalcular estado de carga del plan (basado en items)
   def recalculate_load_status!
     all_items = DeliveryItem.not_archived.joins(:delivery)

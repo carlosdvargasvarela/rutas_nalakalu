@@ -1,0 +1,43 @@
+<% targets = delivery_plan.move_targets %>
+<% if targets.empty? %>
+  <div class="text-center py-5 text-muted">
+    <i class="bi bi-arrow-left-right fs-1 d-block mb-3 opacity-25"></i>
+    <p class="mb-0">No hay otros planes abiertos del mismo día a los cuales mover entregas.</p>
+  </div>
+<% else %>
+  <%= form_with url: move_delivery_plan_delivery_plan_assignments_path(delivery_plan), method: :patch,
+        data: {turbo_confirm: "¿Mover las entregas seleccionadas al plan elegido?"} do |f| %>
+    <div class="d-flex flex-wrap gap-2 align-items-end mb-3">
+      <div class="flex-grow-1">
+        <%= f.label :target_plan_id, "Plan destino (mismo día)", class: "form-label small fw-semibold mb-1" %>
+        <%= f.select :target_plan_id,
+              targets.map { |p| ["Plan ##{p.id} · #{p.truck || "Sin camión"} · #{p.driver&.name || "Sin conductor"} · #{p.display_status}", p.id] },
+              {include_blank: "Elegir plan..."}, class: "form-select form-select-sm", required: true %>
+      </div>
+      <%= f.button type: :submit, class: "btn btn-primary btn-sm" do %>
+        <i class="bi bi-arrow-left-right me-1"></i>Mover seleccionadas
+      <% end %>
+    </div>
+
+    <div class="list-group">
+      <% assignments.each do |a| %>
+        <% d = a.delivery %>
+        <label class="list-group-item d-flex gap-3 align-items-start <%= "text-muted" unless a.pending? %>">
+          <%= check_box_tag "assignment_ids[]", a.id, false, class: "form-check-input mt-1 flex-shrink-0", disabled: !a.pending? %>
+          <div class="flex-grow-1">
+            <span class="badge bg-primary rounded-pill me-1"><%= a.stop_order %></span>
+            <span class="fw-bold">#<%= d.order.number %></span>
+            <span class="fw-semibold ms-1">· <%= d.order.client.name %></span>
+            <div class="small text-muted"><i class="bi bi-geo-alt me-1"></i><%= d.delivery_address&.address %></div>
+          </div>
+          <% unless a.pending? %>
+            <span class="badge bg-secondary align-self-center"><%= a.display_status %></span>
+          <% end %>
+        </label>
+      <% end %>
+    </div>
+    <small class="text-muted d-block mt-2">
+      Solo se pueden mover paradas pendientes. Si una entrega queda en la misma ubicación que una parada del plan destino, se agrupa con ella; si no, va al final.
+    </small>
+  <% end %>
+<% end %>

@@ -154,4 +154,40 @@ class DeliveryPlansControllerTest < ActionDispatch::IntegrationTest
     get delivery_plan_url(plan)
     refute_match "en ~5 minutos", response.body
   end
+
+  test "move pasa paradas pendientes a otro plan del mismo día y borra el origen si queda vacío" do
+    source, target = delivery_plans(:one), delivery_plans(:two)
+    a = delivery_plan_assignments(:one)
+    delivery_plan_assignments(:two).update_columns(stop_order: 1)
+    deliveries(:one).delivery_address.update_columns(latitude: 9.9, longitude: -84.0)
+    deliveries(:two).delivery_address.update_columns(latitude: 10.5, longitude: -85.0)
+
+    get edit_delivery_plan_url(source)
+    assert_response :success
+    assert_match "Plan ##{target.id}", response.body
+
+    patch move_delivery_plan_delivery_plan_assignments_url(source), params: {target_plan_id: target.id, assignment_ids: [a.id]}
+
+    assert_redirected_to edit_delivery_plan_url(target)
+    assert_equal target.id, a.reload.delivery_plan_id
+    assert_equal 2, a.stop_order # otra ubicación: nueva parada al final
+    refute DeliveryPlan.exists?(source.id)
+    assert target.plan_events.exists?(action: "stop_added")
+  end
+
+  test "move rechaza un plan de otro día y no mueve paradas ya iniciadas" do
+    source, target = delivery_plans(:one), delivery_plans(:two)
+    a = delivery_plan_assignments(:one)
+
+    deliveries(:two).update_columns(delivery_date: deliveries(:one).delivery_date + 1)
+    patch move_delivery_plan_delivery_plan_assignments_url(source), params: {target_plan_id: target.id, assignment_ids: [a.id]}
+    assert_redirected_to edit_delivery_plan_url(source)
+    assert_equal "El plan destino debe ser del mismo día.", flash[:alert]
+    assert_equal source.id, a.reload.delivery_plan_id
+
+    deliveries(:two).update_columns(delivery_date: deliveries(:one).delivery_date)
+    a.update_columns(status: DeliveryPlanAssignment.statuses[:in_route])
+    patch move_delivery_plan_delivery_plan_assignments_url(source), params: {target_plan_id: target.id, assignment_ids: [a.id]}
+    assert_equal source.id, a.reload.delivery_plan_id
+  end
 end

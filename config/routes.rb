@@ -199,7 +199,9 @@ Rails.application.routes.draw do
       patch :update_order
       patch :resync_status
     end
-    resources :delivery_plan_assignments, only: [:destroy]
+    resources :delivery_plan_assignments, only: [:destroy] do
+      collection { patch :move }
+    end
   end
 
   get "/tracking", to: "trackings#index", as: :tracking

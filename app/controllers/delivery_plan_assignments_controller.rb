@@ -28,34 +28,34 @@ class DeliveryPlanAssignmentsController < ApplicationController
       delivery_plan.destroy
       redirect_to delivery_plans_path, notice: "El plan de ruta fue eliminado porque no tenía entregas asignadas."
     else
-      # Compactar los stop_order para eliminar huecos
-      compact_stop_orders(delivery_plan)
+      delivery_plan.compact_stop_orders!
 
       redirect_to edit_delivery_plan_path(delivery_plan), notice: "Entrega removida del plan de ruta."
     end
   end
 
-  private
+  # Pasa paradas seleccionadas a otro plan del mismo día.
+  def move
+    delivery_plan = DeliveryPlan.find(params[:delivery_plan_id])
+    authorize delivery_plan, :update?
+    target = DeliveryPlan.find_by(id: params[:target_plan_id])
+    ids = Array(params[:assignment_ids]).reject(&:blank?)
 
-  def compact_stop_orders(delivery_plan)
-    # Obtener todos los stop_order únicos ordenados
-    unique_stops = delivery_plan.delivery_plan_assignments
-      .pluck(:stop_order)
-      .uniq
-      .sort
-
-    # Crear un mapeo de stop_order viejo => nuevo
-    stop_mapping = {}
-    unique_stops.each_with_index do |old_stop, index|
-      stop_mapping[old_stop] = index + 1
+    if target.nil? || ids.empty?
+      return redirect_to edit_delivery_plan_path(delivery_plan), alert: "Elige el plan destino y al menos una entrega."
     end
+    authorize target, :update?
 
-    # Actualizar todos los assignments con el nuevo stop_order
-    ActiveRecord::Base.transaction do
-      delivery_plan.delivery_plan_assignments.each do |assignment|
-        new_stop = stop_mapping[assignment.stop_order]
-        assignment.update_column(:stop_order, new_stop) if new_stop
-      end
+    moved = delivery_plan.move_assignments_to!(target, ids)
+    notice = "Se movieron #{moved} entrega(s) al plan ##{target.id}."
+
+    if delivery_plan.delivery_plan_assignments.reload.empty?
+      delivery_plan.destroy
+      redirect_to edit_delivery_plan_path(target), notice: "#{notice} El plan ##{delivery_plan.id} quedó vacío y se eliminó."
+    else
+      redirect_to edit_delivery_plan_path(delivery_plan), notice: notice
     end
+  rescue ArgumentError => e
+    redirect_to edit_delivery_plan_path(delivery_plan), alert: e.message
   end
 end
